@@ -1,6 +1,26 @@
-// Early-access sign-ups for aaronfrost.net/tools. POST /signup {email, website (honeypot), page}.
-// Stored in KV as signup:<email> = {at, page, country}. List them: python _api/signups.py
+// The storefronts' API.
+// POST /hit  (navigator.sendBeacon, text/plain JSON {ev, src}): counts a visitor, view or Buy click for the site the
+//            request came from (its Origin), per UTC day, in D1 storefront-ab. No cookies, no IPs. python _api/abtest.py
+// POST /signup {email, website (honeypot), page}: the old early-access list, KV signup:<email>. python _api/signups.py
 const ORIGINS = ["https://aaronfrost.net", "https://www.aaronfrost.net"];
+const SITES = { "https://aaronstools.dev": "aaronstools.dev", "https://www.aaronstools.dev": "aaronstools.dev",
+                "https://sigmalabs.tools": "sigmalabs.tools", "https://www.sigmalabs.tools": "sigmalabs.tools" };
+const EVENTS = ["visitor", "view", "buy"];
+
+async function hit(req, env) {
+  const site = SITES[req.headers.get("Origin") || ""];
+  if (!site) return new Response(null, { status: 204 });
+  let body = {};
+  try { body = JSON.parse((await req.text()).slice(0, 500)); } catch {}
+  const ev = EVENTS.includes(body.ev) ? body.ev : "";
+  if (!ev) return new Response(null, { status: 204 });
+  let src = String(body.src || "direct").toLowerCase().replace(/^www\./, "").replace(/[^a-z0-9.-]/g, "").slice(0, 60) || "direct";
+  if (src === site) src = "direct";  // moving around inside the site
+  const day = new Date().toISOString().slice(0, 10);
+  await env.AB.prepare("INSERT INTO hits (day, site, ev, src, n) VALUES (?, ?, ?, ?, 1) ON CONFLICT (day, site, ev, src) DO UPDATE SET n = n + 1")
+    .bind(day, site, ev, src).run();
+  return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": req.headers.get("Origin") } });
+}
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function cors(req) {
@@ -25,6 +45,7 @@ export default {
   async fetch(req, env) {
     const h = cors(req);
     const url = new URL(req.url);
+    if (url.pathname === "/hit" && req.method === "POST") return hit(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     if (url.pathname !== "/signup" || req.method !== "POST") return json({ ok: false, error: "Not found" }, 404, h);
 

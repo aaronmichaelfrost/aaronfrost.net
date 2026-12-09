@@ -5,11 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game dev tools | Aaron Frost</title>
 <link rel="canonical" href="https://aaronstools.dev/">
-<meta http-equiv="refresh" content="0; url=https://aaronstools.dev/">
-<script>location.replace("https://aaronstools.dev/" + location.search + location.hash);</script>
+<script>
+// The storefront A/B split: each visitor goes to one of the two storefronts at random and keeps going to the same one.
+(function () {
+  var sites = ["https://aaronstools.dev/", "https://sigmalabs.tools/"], i = null;
+  try { i = localStorage.getItem("ab-store"); } catch (e) {}
+  if (i !== "0" && i !== "1") { i = Math.random() < 0.5 ? "0" : "1"; try { localStorage.setItem("ab-store", i); } catch (e) {} }
+  location.replace(sites[+i] + "?via=split" + location.hash);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://aaronstools.dev/"></noscript>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main class="wrap"><p>Moved to <a href="https://aaronstools.dev/">aaronstools.dev</a></p></main>
+<main class="wrap"><p>Opening the <a href="https://aaronstools.dev/">tools page</a>...</p></main>
 </body>
 </html>

@@ -1,4 +1,5 @@
-# Early-access sign-ups for aaronfrost.net/tools (the site itself is GitHub Pages from this repo's root).
+# The storefronts' small API: A/B counts for aaronstools.dev vs sigmalabs.tools (POST /hit, D1 storefront-ab;
+# python _api/abtest.py prints them) and the old early-access sign-ups (POST /signup, KV). The sites are GitHub Pages.
 #   npx wrangler deploy        (from this folder)
 name = "aaronfrost-signup"
 main = "src/index.js"
@@ -8,3 +9,8 @@ workers_dev = true
 [[kv_namespaces]]
 binding = "SIGNUPS"
 id = "b70a3ad568e64af8ba65322fc0c364f2"
+
+[[d1_databases]]
+binding = "AB"
+database_name = "storefront-ab"
+database_id = "808bc9ee-e106-417d-ba40-88fd83a254a7"
