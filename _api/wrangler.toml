@@ -1,0 +1,10 @@
+# Early-access sign-ups for aaronfrost.net/tools (the site itself is GitHub Pages from this repo's root).
+#   npx wrangler deploy        (from this folder)
+name = "aaronfrost-signup"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "SIGNUPS"
+id = "b70a3ad568e64af8ba65322fc0c364f2"
