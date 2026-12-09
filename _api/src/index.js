@@ -4,6 +4,9 @@
 // GET  /geo: the visitor's country code from Cloudflare, for the regional prices (nothing stored)
 // GET  /steamweek: games released on Steam in the last 7 full UTC days (Steam's store search, Games only), for the storefront
 //            hero's background count; worked out at most every 6 hours and kept in KV steamweek
+// GET  /pkg/version: the latest toolkit package's version {version, bytes, at} (public; the installers' update check)
+// POST /pkg {key}: the toolkit package (zip) for a valid Polar license key (checked with Polar, remembered a day in KV
+//            pkgkey:<key>) or the owner's token (secret PKG_OWNER). Published by python _api/release_kit.py
 // POST /signup {email, website (honeypot), page}: the old early-access list, KV signup:<email>. python _api/signups.py
 const ORIGINS = ["https://aaronfrost.net", "https://www.aaronfrost.net"];
 const SITES = { "https://aaronstools.dev": "aaronstools.dev", "https://www.aaronstools.dev": "aaronstools.dev",
@@ -43,6 +46,33 @@ async function firstBefore(t) {
     if (d !== null && d < t) hi = mid; else lo = mid + 1;
   }
   return lo;
+}
+const POLAR_ORG = "986f66b7-2cf0-4ae1-a714-92be10ccd019";  // the store the license keys belong to
+async function keyOk(env, key) {
+  key = String(key || "").trim();
+  if (env.PKG_OWNER && key === env.PKG_OWNER) return true;
+  if (!/^[A-Za-z0-9-]{8,100}$/.test(key)) return false;
+  if ((await env.SIGNUPS.get("pkgkey:" + key)) === "ok") return true;
+  const r = await fetch("https://api.polar.sh/v1/customer-portal/license-keys/validate", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, organization_id: POLAR_ORG }) });
+  if (r.status !== 200) return false;
+  const j = await r.json();
+  if (j.status !== "granted") return false;
+  await env.SIGNUPS.put("pkgkey:" + key, "ok", { expirationTtl: 86400 });
+  return true;
+}
+async function pkg(req, env, url) {
+  if (url.pathname === "/pkg/version") {
+    const v = (await env.SIGNUPS.get("pkg:version")) || "{}";
+    return new Response(v, { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  }
+  let body = {};
+  try { body = JSON.parse((await req.text()).slice(0, 500)); } catch {}
+  if (!(await keyOk(env, body.key))) return json({ ok: false, error: "That license key isn't valid." }, 403, {});
+  const zip = await env.SIGNUPS.get("pkg:zip", "arrayBuffer");
+  if (!zip) return json({ ok: false, error: "No package published yet." }, 503, {});
+  const v = JSON.parse((await env.SIGNUPS.get("pkg:version")) || "{}");
+  return new Response(zip, { status: 200, headers: { "Content-Type": "application/zip", "X-Pkg-Version": v.version || "", "Cache-Control": "no-store" } });
 }
 async function steamWeek(req, env) {
   const origin = req.headers.get("Origin") || "";
@@ -97,6 +127,8 @@ export default {
     }
     if (url.pathname === "/hit" && req.method === "POST") return hit(req, env);
     if (url.pathname === "/steamweek" && req.method === "GET") return steamWeek(req, env);
+    if (url.pathname === "/pkg/version" && req.method === "GET") return pkg(req, env, url);
+    if (url.pathname === "/pkg" && req.method === "POST") return pkg(req, env, url);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     if (url.pathname !== "/signup" || req.method !== "POST") return json({ ok: false, error: "Not found" }, 404, h);
 
